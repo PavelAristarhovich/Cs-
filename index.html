@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS2 Арбитраж — Анализ цен</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <h1>🔍 CS2 Арбитражный Анализатор</h1>
+        <p>Найди выгодные сделки между Steam и CS.GOMARKET</p>
+    </header>
+
+    <div class="container">
+        <div class="search-box">
+            <input type="text" id="itemName" placeholder="Введите название предмета (например: AK-47 | Redline)">
+            <button onclick="analyze()">Анализировать</button>
+        </div>
+
+        <div id="result"></div>
+
+        <h2>🔥 Выгодные предложения</h2>
+        <button onclick="loadBestDeals()">Обновить</button>
+        <table id="dealsTable">
+            <thead>
+                <tr>
+                    <th>Предмет</th>
+                    <th>Float</th>
+                    <th>Steam (₽)</th>
+                    <th>Market (₽)</th>
+                    <th>Прибыль (₽)</th>
+                    <th>ROI</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script>
+        function analyze() {
+            const name = document.getElementById('itemName').value.trim();
+            if (!name) return alert("Введите название предмета");
+
+            fetch('/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            })
+            .then(r => r.json())
+            .then(data => {
+                const resultDiv = document.getElementById('result');
+                if (data.error) {
+                    resultDiv.innerHTML = `<p style="color:red">${data.error}</p>`;
+                } else {
+                    resultDiv.innerHTML = `
+                        <div class="result">
+                            <h3>${data.name}</h3>
+                            ${data.float ? `<p><strong>Износ:</strong> ${data.float}</p>` : ''}
+                            ${data.stattrak ? `<p><strong>StatTrak™</strong></p>` : ''}
+                            <p><strong>Цена в Steam:</strong> ${data.steam_price} ₽</p>
+                            <p><strong>С учётом комиссии:</strong> ${data.cost_with_fee} ₽</p>
+                            <p><strong>Цена на Market:</strong> ${data.market_price} ₽</p>
+                            <p><strong>Чистый доход:</strong> ${data.net_income} ₽</p>
+                            <p class="${data.profit > 0 ? 'profit' : 'loss'}">
+                                <strong>Прибыль: ${data.profit} ₽</strong>
+                            </p>
+                            <p>ROI: ${data.roi}%</p>
+                        </div>
+                    `;
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                document.getElementById('result').innerHTML = "<p style='color:red'>Ошибка соединения</p>";
+            });
+        }
+
+        function loadBestDeals() {
+            fetch('/bulk-analyze')
+                .then(r => r.json())
+                .then(deals => {
+                    const tbody = document.querySelector('#dealsTable tbody');
+                    tbody.innerHTML = '';
+                    if (deals.length === 0) {
+                        const row = document.createElement('tr');
+                        row.innerHTML = '<td colspan="6" style="text-align:center">Нет выгодных сделок</td>';
+                        tbody.appendChild(row);
+                        return;
+                    }
+                    deals.forEach(d => {
+                        const row = document.createElement('tr');
+                        row.innerHTML = `
+                            <td>${d.name}</td>
+                            <td>${d.float || '—'}</td>
+                            <td>${d.steam_price}</td>
+                            <td>${d.market_price}</td>
+                            <td class="${d.profit > 0 ? 'profit' : 'loss'}">${d.profit}</td>
+                            <td>${d.roi}%</td>
+                        `;
+                        tbody.appendChild(row);
+                    });
+                })
+                .catch(err => {
+                    console.error(err);
+                    document.querySelector('#dealsTable tbody').innerHTML = 
+                        '<tr><td colspan="6" style="color:red">Ошибка загрузки</td></tr>';
+                });
+        }
+
+        // Автообновление при загрузке
+        window.onload = loadBestDeals;
+    </script>
+</body>
+</html>
